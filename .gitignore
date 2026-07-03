@@ -1,0 +1,4 @@
+venv/
+master.xlsx
+__pycache__/
+.DS_Store
