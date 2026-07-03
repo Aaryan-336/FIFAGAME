@@ -445,6 +445,41 @@ with tab_leaderboard:
             }
         )
         
+        # Export Leaderboard & Predictions to Excel in memory on the fly
+        import io
+        output = io.BytesIO()
+        with pd.ExcelWriter(output, engine='openpyxl') as writer:
+            df_leaderboard.to_excel(writer, sheet_name='Leaderboard', index=False)
+            
+            # Compile employee predictions details worksheet
+            detail_rows = []
+            for sub in ranked_subs:
+                row_data = {
+                    "Name": sub["name"],
+                    "Employee ID": sub["employee_id"],
+                    "Department": sub["department"],
+                    "Total Score": sub["total_score"],
+                    "Correct Winners": sub["correct_winners"]
+                }
+                for m_no in sorted(tournament.MATCHES_DATA.keys(), key=int):
+                    pred = sub["predictions"].get(m_no, {})
+                    row_data[f"Match {m_no} Winner"] = pred.get("winner") or ""
+                    row_data[f"Match {m_no} Margin"] = pred.get("margin") or ""
+                detail_rows.append(row_data)
+                
+            df_details = pd.DataFrame(detail_rows)
+            df_details.to_excel(writer, sheet_name='Employee Predictions', index=False)
+            
+        excel_data = output.getvalue()
+        
+        st.download_button(
+            label="📥 Export Leaderboard & Predictions to Excel (.xlsx)",
+            data=excel_data,
+            file_name=f"FIFA_2026_Leaderboard_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            use_container_width=True
+        )
+        
         # Details viewer
         st.markdown("<br><h4>Inspect Employee Bracket</h4>", unsafe_allow_html=True)
         selected_emp_name = st.selectbox(
