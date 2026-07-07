@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import json
 from datetime import datetime
 import openpyxl
 import streamlit as st
@@ -9,10 +10,25 @@ from tournament import MATCHES_DATA
 
 TEMPLATE_FILE = "Predict the Winner_FIFA World Cup 2026.xlsx"
 MASTER_FILE = "master.xlsx"
+MATCH_TEAMS_FILE = "match_teams.json"
+
+def get_safe_sheet_name(employee_id, name):
+    """
+    Returns a safe sheet name for openpyxl (max 31 chars, no forbidden chars).
+    """
+    safe_id = str(employee_id).strip()
+    safe_name = str(name).strip()
+    combined = f"{safe_id}_{safe_name}"
+    for char in ['*', '?', ':', '/', '\\', '[', ']']:
+        combined = combined.replace(char, '')
+    return combined[:31]
 
 # Determine if Supabase backend is configured in Streamlit secrets
 def is_supabase_enabled():
-    return "supabase_url" in st.secrets and "supabase_key" in st.secrets
+    try:
+        return "supabase_url" in st.secrets and "supabase_key" in st.secrets
+    except Exception:
+        return False
 
 def get_supabase_client():
     from supabase import create_client
@@ -324,3 +340,120 @@ def load_default_predictions():
         return load_default_predictions_supabase()
     else:
         return load_default_predictions_local()
+
+# -------------------------------------------------------------
+# MATCH TEAMS OVERRIDES (ADMIN CUSTOMIZATION)
+# -------------------------------------------------------------
+
+def get_match_teams_local():
+    if os.path.exists(MATCH_TEAMS_FILE):
+        try:
+            with open(MATCH_TEAMS_FILE, "r") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    # Fallback to default teams configured in tournament.MATCHES_DATA
+    return {
+        "97": {"team1": "Morocco", "team2": "France"},
+        "98": {"team1": "Spain", "team2": "USA"},
+        "99": {"team1": "Brazil", "team2": "England"},
+        "100": {"team1": "Argentina or Cabo Verde", "team2": "Switzerland or Algeria"}
+    }
+
+def update_match_teams_local(match_teams):
+    with open(MATCH_TEAMS_FILE, "w") as f:
+        json.dump(match_teams, f, indent=4)
+        
+    # Attempt to update Excel files B & D columns for QF rows
+    for filename in [MASTER_FILE, TEMPLATE_FILE]:
+        if os.path.exists(filename):
+            try:
+                wb = openpyxl.load_workbook(filename)
+                ws = wb["Matches"]
+                for m_no, teams in match_teams.items():
+                    if m_no in MATCHES_DATA:
+                        row = MATCHES_DATA[m_no]["excel_row"]
+                        ws[f"B{row}"] = teams["team1"]
+                        ws[f"D{row}"] = teams["team2"]
+                wb.save(filename)
+                wb.close()
+            except Exception:
+                pass
+
+def get_match_teams_supabase():
+    try:
+        supabase = get_supabase_client()
+        response = supabase.table("actual_results").select("results_json").eq("id", 2).execute()
+        if response.data:
+            return response.data[0]["results_json"]
+    except Exception:
+        pass
+    return get_match_teams_local()
+
+def update_match_teams_supabase(match_teams):
+    # Save locally first
+    update_match_teams_local(match_teams)
+    
+    # Save to Supabase (id=2)
+    supabase = get_supabase_client()
+    data = {
+        "id": 2,
+        "results_json": match_teams,
+        "updated_at": datetime.now().isoformat()
+    }
+    supabase.table("actual_results").upsert(data).execute()
+
+def get_match_teams():
+    if is_supabase_enabled():
+        return get_match_teams_supabase()
+    else:
+        return get_match_teams_local()
+
+def update_match_teams(match_teams):
+    if is_supabase_enabled():
+        update_match_teams_supabase(match_teams)
+    else:
+        update_match_teams_local(match_teams)
+
+# -------------------------------------------------------------
+# DELETE SUBMISSION (ADMIN FUNCTIONALITY)
+# -------------------------------------------------------------
+
+def delete_submission_supabase(employee_id):
+    supabase = get_supabase_client()
+    supabase.table("predictions").delete().eq("employee_id", str(employee_id).strip()).execute()
+
+def delete_submission_local(employee_id, name):
+    initialize_master_local()
+    if os.path.exists(MASTER_FILE):
+        try:
+            wb = openpyxl.load_workbook(MASTER_FILE)
+            
+            # 1. Remove prediction sheet
+            safe_name = get_safe_sheet_name(employee_id, name)
+            if safe_name in wb.sheetnames:
+                std = wb[safe_name]
+                wb.remove(std)
+                
+            # 2. Remove row from Master sheet
+            if "Master" in wb.sheetnames:
+                ws = wb["Master"]
+                row_to_delete = None
+                for r in range(2, ws.max_row + 1):
+                    cell_val = ws.cell(row=r, column=2).value
+                    if cell_val is not None and str(cell_val).strip() == str(employee_id).strip():
+                        row_to_delete = r
+                        break
+                if row_to_delete is not None:
+                    ws.delete_rows(row_to_delete, 1)
+                    
+            wb.save(MASTER_FILE)
+            wb.close()
+        except Exception:
+            pass
+
+def delete_submission(employee_id, name):
+    if is_supabase_enabled():
+        delete_submission_supabase(employee_id)
+    else:
+        delete_submission_local(employee_id, name)

@@ -1,83 +1,11 @@
 # tournament.py
 
 MATCHES_DATA = {
-    "90": {
-        "match_no": "90",
-        "stage": "Round of 16",
-        "default_team1": "Canada",
-        "default_team2": "Morocco",
-        "date_str": "Sat, 04 Jul 2026, 22:30",
-        "winner_points": 20,
-        "excel_row": 5
-    },
-    "89": {
-        "match_no": "89",
-        "stage": "Round of 16",
-        "default_team1": "Paraguay",
-        "default_team2": "France",
-        "date_str": "Sun, 05 Jul 2026, 02:30",
-        "winner_points": 20,
-        "excel_row": 6
-    },
-    "91": {
-        "match_no": "91",
-        "stage": "Round of 16",
-        "default_team1": "Brazil",
-        "default_team2": "Norway",
-        "date_str": "Mon, 06 Jul 2026, 01:30",
-        "winner_points": 20,
-        "excel_row": 7
-    },
-    "92": {
-        "match_no": "92",
-        "stage": "Round of 16",
-        "default_team1": "Mexico",
-        "default_team2": "England",
-        "date_str": "Tue, 07 Jul 2026, 05:30",
-        "winner_points": 20,
-        "excel_row": 8
-    },
-    "93": {
-        "match_no": "93",
-        "stage": "Round of 16",
-        "default_team1": "Spain",
-        "default_team2": "Portugal",
-        "date_str": "Tue, 07 Jul 2026, 00:30",
-        "winner_points": 20,
-        "excel_row": 9
-    },
-    "94": {
-        "match_no": "94",
-        "stage": "Round of 16",
-        "default_team1": "Belgium",
-        "default_team2": "USA",
-        "date_str": "Tue, 07 Jul 2026, 05:30",
-        "winner_points": 20,
-        "excel_row": 10
-    },
-    "95": {
-        "match_no": "95",
-        "stage": "Round of 16",
-        "default_team1": "Australia or Egypt",
-        "default_team2": "Argentina or Cabo Verde",
-        "date_str": "Tue, 07 Jul 2026, 21:30",
-        "winner_points": 20,
-        "excel_row": 11
-    },
-    "96": {
-        "match_no": "96",
-        "stage": "Round of 16",
-        "default_team1": "Switzerland or Algeria",
-        "default_team2": "Columbia or Ghana",
-        "date_str": "Wed, 08 Jul 2026, 01:30",
-        "winner_points": 20,
-        "excel_row": 12
-    },
     "97": {
         "match_no": "97",
         "stage": "Quarterfinals",
-        "default_team1": "Winner of Match 90",
-        "default_team2": "Winner of Match 89",
+        "default_team1": "Morocco",
+        "default_team2": "France",
         "date_str": "Fri, 10 Jul 2026, 01:30",
         "winner_points": 30,
         "excel_row": 16
@@ -85,8 +13,8 @@ MATCHES_DATA = {
     "98": {
         "match_no": "98",
         "stage": "Quarterfinals",
-        "default_team1": "Winner of Match 93",
-        "default_team2": "Winner of Match 94",
+        "default_team1": "Spain",
+        "default_team2": "USA",
         "date_str": "Sat, 11 Jul 2026, 00:30",
         "winner_points": 30,
         "excel_row": 17
@@ -94,8 +22,8 @@ MATCHES_DATA = {
     "99": {
         "match_no": "99",
         "stage": "Quarterfinals",
-        "default_team1": "Winner of Match 91",
-        "default_team2": "Winner of Match 92",
+        "default_team1": "Brazil",
+        "default_team2": "England",
         "date_str": "Sun, 12 Jul 2026, 02:30",
         "winner_points": 30,
         "excel_row": 18
@@ -103,8 +31,8 @@ MATCHES_DATA = {
     "100": {
         "match_no": "100",
         "stage": "Quarterfinals",
-        "default_team1": "Winner of Match 95",
-        "default_team2": "Winner of Match 96",
+        "default_team1": "Argentina or Cabo Verde",
+        "default_team2": "Switzerland or Algeria",
         "date_str": "Sun, 12 Jul 2026, 06:30",
         "winner_points": 30,
         "excel_row": 19
@@ -147,7 +75,7 @@ MATCHES_DATA = {
     }
 }
 
-STAGES_ORDER = ["Round of 16", "Quarterfinals", "Semifinals", "Third Place Play-Off", "Final"]
+STAGES_ORDER = ["Quarterfinals", "Semifinals", "Third Place Play-Off", "Final"]
 
 def resolve_bracket(predictions):
     """
@@ -156,8 +84,8 @@ def resolve_bracket(predictions):
     """
     resolved = {}
     
-    # Initialize Round of 16
-    for m_no in ["90", "89", "91", "92", "93", "94", "95", "96"]:
+    # Initialize Quarterfinals
+    for m_no in ["97", "98", "99", "100"]:
         resolved[m_no] = {
             "team1": MATCHES_DATA[m_no]["default_team1"],
             "team2": MATCHES_DATA[m_no]["default_team2"]
@@ -185,12 +113,6 @@ def resolve_bracket(predictions):
             return t1
         return f"Loser of Match {match_no}"
 
-    # Quarterfinals
-    resolved["97"] = {"team1": get_winner("90"), "team2": get_winner("89")}
-    resolved["98"] = {"team1": get_winner("93"), "team2": get_winner("94")}
-    resolved["99"] = {"team1": get_winner("91"), "team2": get_winner("92")}
-    resolved["100"] = {"team1": get_winner("95"), "team2": get_winner("96")}
-    
     # Semifinals
     resolved["101"] = {"team1": get_winner("97"), "team2": get_winner("98")}
     resolved["102"] = {"team1": get_winner("99"), "team2": get_winner("100")}

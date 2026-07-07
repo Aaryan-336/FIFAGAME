@@ -43,7 +43,6 @@ def calculate_submission_score(predictions, actual_results):
     total_score = 0
     correct_winners = 0
     stage_scores = {
-        "Round of 16": 0,
         "Quarterfinals": 0,
         "Semifinals": 0,
         "Third Place Play-Off": 0,
@@ -79,7 +78,7 @@ def calculate_submission_score(predictions, actual_results):
 
 def get_sort_key(score):
     """
-    Returns a tuple corresponding to the 7 tie-breaker criteria for descending sorting.
+    Returns a tuple corresponding to the 6 tie-breaker criteria for descending sorting.
     """
     match_scores = score["match_scores"]
     stage_scores = score["stage_scores"]
@@ -88,7 +87,6 @@ def get_sort_key(score):
     third_place_points = match_scores.get("103", {}).get("total_points", 0)
     semifinal_points = stage_scores.get("Semifinals", 0)
     quarterfinal_points = stage_scores.get("Quarterfinals", 0)
-    round_of_16_points = stage_scores.get("Round of 16", 0)
     
     return (
         score["total_score"],
@@ -96,8 +94,7 @@ def get_sort_key(score):
         final_points,
         third_place_points,
         semifinal_points,
-        quarterfinal_points,
-        round_of_16_points
+        quarterfinal_points
     )
 
 def rank_submissions(submissions, actual_results):

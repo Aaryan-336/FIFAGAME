@@ -18,6 +18,16 @@ st.set_page_config(
 # Initialize master file and session state on app load
 excel_manager.initialize_master_if_needed()
 
+# Load dynamic match team overrides
+try:
+    overrides = excel_manager.get_match_teams()
+    for m_no, teams in overrides.items():
+        if m_no in tournament.MATCHES_DATA:
+            tournament.MATCHES_DATA[m_no]["default_team1"] = teams["team1"]
+            tournament.MATCHES_DATA[m_no]["default_team2"] = teams["team2"]
+except Exception as e:
+    st.error(f"Error loading match team overrides: {e}")
+
 # Session State Initialization
 if "predictions" not in st.session_state:
     try:
@@ -52,15 +62,29 @@ st.markdown("""
     /* Google Fonts */
     @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=Inter:wght@400;500;600&display=swap');
     
+    /* Define variables depending on Streamlit theme context */
+    :root {
+        --text-color-main: var(--text-color, #0F292F);
+        --bg-color-main: var(--background-color, #F4F6F8);
+        --card-bg: var(--secondary-background-color, #FFFFFF);
+        --border-color: rgba(128, 128, 128, 0.15);
+        --accent-gold: #D4AF37;
+        --accent-brand: #0F292F;
+        --badge-bg: rgba(15, 41, 47, 0.08);
+        --badge-text: #0F292F;
+        --time-label: #6C757D;
+    }
+    
     .stApp {
-        background-color: #F4F6F8;
+        background-color: var(--bg-color-main);
+        color: var(--text-color-main);
         font-family: 'Inter', sans-serif;
     }
     
     /* Headers styling */
     h1, h2, h3, .stage-title {
         font-family: 'Outfit', sans-serif;
-        color: #0F292F;
+        color: var(--text-color-main) !important;
     }
     
     /* Stage section headers */
@@ -74,37 +98,44 @@ st.markdown("""
         margin-top: 30px;
         margin-bottom: 15px;
         font-family: 'Outfit', sans-serif;
-        box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        box-shadow: 0 4px 6px rgba(0,0,0,0.15);
         display: flex;
         justify-content: space-between;
         align-items: center;
+        border: 1px solid rgba(212, 175, 55, 0.2);
     }
     
     /* Progress and Summary layout */
     .summary-card {
-        background-color: white;
+        background-color: var(--card-bg);
+        color: var(--text-color-main);
         border-radius: 12px;
         padding: 20px;
         box-shadow: 0 4px 12px rgba(0,0,0,0.05);
         margin-bottom: 25px;
-        border-left: 5px solid #D4AF37;
+        border-left: 5px solid var(--accent-gold);
+        border-top: 1px solid var(--border-color);
+        border-right: 1px solid var(--border-color);
+        border-bottom: 1px solid var(--border-color);
     }
     
     /* Custom Match Card styling */
     .match-header-badge {
-        background-color: #E8ECEF;
-        color: #0F292F;
+        background-color: var(--border-color);
+        color: var(--text-color-main);
         padding: 4px 10px;
         border-radius: 20px;
         font-size: 0.75rem;
         font-weight: 600;
         display: inline-block;
         margin-bottom: 6px;
+        border: 1px solid rgba(128,128,128,0.2);
     }
     
     .match-time-label {
         font-size: 0.75rem;
-        color: #6C757D;
+        color: var(--text-color-main);
+        opacity: 0.7;
         margin-bottom: 10px;
     }
     
@@ -304,8 +335,8 @@ with tab_predict:
             stage_matches = [m for m, d in tournament.MATCHES_DATA.items() if d["stage"] == stage]
             
             # Show cards in a clean layout
-            # 2 columns for R16 and Quarterfinals, 1 column for others
-            cols_count = 2 if stage in ["Round of 16", "Quarterfinals"] else 1
+            # 2 columns for Quarterfinals, 1 column for others
+            cols_count = 2 if stage == "Quarterfinals" else 1
             cols = st.columns(cols_count)
             
             for index, m_no in enumerate(stage_matches):
@@ -427,7 +458,6 @@ with tab_leaderboard:
                 "3rd Place Pts": sub["score_info"]["match_scores"].get("103", {}).get("total_points", 0),
                 "SF Pts": stage_pts.get("Semifinals", 0),
                 "QF Pts": stage_pts.get("Quarterfinals", 0),
-                "R16 Pts": stage_pts.get("Round of 16", 0),
                 "Submission Time": sub["submission_time"]
             })
             
@@ -530,6 +560,46 @@ with tab_admin:
         st.error("Incorrect password. Access denied.")
         
     if is_admin:
+        # Expander to edit Quarterfinals match recipients (default teams)
+        with st.expander("✏️ Edit Quarterfinals Teams (Match Recipients)"):
+            st.write("Use this form to change the starting teams for the Quarterfinals. Note: saving these changes will reset any incompatible user predictions.")
+            
+            # Load current overrides to display
+            current_teams = excel_manager.get_match_teams()
+            updated_teams = {}
+            
+            # Display text inputs for each QF match
+            for m_no in ["97", "98", "99", "100"]:
+                st.markdown(f"**Match {m_no} Matchup**")
+                col_t1, col_t2 = st.columns(2)
+                with col_t1:
+                    t1_val = st.text_input(f"Match {m_no} - Team 1", value=current_teams[m_no]["team1"], key=f"edit_t1_{m_no}")
+                with col_t2:
+                    t2_val = st.text_input(f"Match {m_no} - Team 2", value=current_teams[m_no]["team2"], key=f"edit_t2_{m_no}")
+                updated_teams[m_no] = {"team1": t1_val.strip(), "team2": t2_val.strip()}
+                
+            if st.button("Save Team Names 💾", use_container_width=True):
+                # Validate inputs are not empty
+                is_valid = True
+                for m_no in updated_teams:
+                    if not updated_teams[m_no]["team1"] or not updated_teams[m_no]["team2"]:
+                        is_valid = False
+                        st.error(f"Error: Competitor names for Match {m_no} cannot be empty.")
+                        break
+                
+                if is_valid:
+                    try:
+                        excel_manager.update_match_teams(updated_teams)
+                        # Clean user predictions based on new teams
+                        st.session_state.predictions = tournament.clean_predictions(st.session_state.predictions)
+                        # Clear admin_results in state to force refresh
+                        if "admin_results" in st.session_state:
+                            del st.session_state.admin_results
+                        st.success("Successfully updated Quarterfinals team names!")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Error saving team names: {e}")
+
         # Initialize admin results in session state if not present
         if "admin_results" not in st.session_state:
             st.session_state.admin_results = excel_manager.get_actual_results()
@@ -610,3 +680,38 @@ with tab_admin:
                 st.rerun()
             except Exception as e:
                 st.error(f"Error saving actual results: {e}")
+
+        # Expander to delete any participant from the leaderboard
+        st.markdown("<br><hr>", unsafe_allow_html=True)
+        with st.expander("🗑️ Delete Participant from Leaderboard"):
+            st.write("Use this form to delete a participant's predictions and score from the leaderboard.")
+            
+            # Read all submissions
+            all_subs = excel_manager.read_all_submissions()
+            if not all_subs:
+                st.info("No submissions found yet.")
+            else:
+                # Build option labels
+                options_dict = {
+                    f"{sub['name']} (ID: {sub['employee_id']})": sub
+                    for sub in all_subs
+                }
+                
+                selected_del_label = st.selectbox(
+                    "Select Participant to Delete",
+                    options=list(options_dict.keys()),
+                    index=None,
+                    placeholder="Choose a participant..."
+                )
+                
+                if selected_del_label:
+                    sub_to_delete = options_dict[selected_del_label]
+                    st.warning(f"⚠️ Are you sure you want to delete **{sub_to_delete['name']}** (ID: {sub_to_delete['employee_id']})? This is irreversible!")
+                    
+                    if st.button("Confirm Delete 🗑️", type="primary", use_container_width=True):
+                        try:
+                            excel_manager.delete_submission(sub_to_delete["employee_id"], sub_to_delete["name"])
+                            st.success(f"Successfully deleted {sub_to_delete['name']}!")
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"Error during deletion: {e}")
